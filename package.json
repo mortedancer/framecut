@@ -1,0 +1,21 @@
+{
+  "name": "framecut",
+  "version": "1.0.0",
+  "description": "Local video montage editor with semantic scene tagging, beat-synced drafts, and FFmpeg rendering.",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "video-editing",
+    "montage",
+    "ffmpeg",
+    "scene-tagging",
+    "vision-language-model"
+  ],
+  "license": "MIT",
+  "dependencies": {}
+}

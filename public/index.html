@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FrameCut</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">FC</div>
+          <div>
+            <strong>FrameCut Studio</strong>
+            <span id="health">Starting</span>
+          </div>
+        </div>
+        <div class="brief-strip">
+          <span class="brief-label">Brief</span>
+          <span id="briefSummary">No draft yet</span>
+        </div>
+        <div class="top-actions">
+          <select id="projectSelect" title="Projects"></select>
+          <input id="projectName" type="text" placeholder="New project">
+          <button id="newProject">New</button>
+          <button id="refreshProject">Refresh</button>
+          <a class="nav-button" href="/library.html">Library</a>
+          <button id="saveTimeline">Save</button>
+          <button id="render">Export MP4</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="sidebar">
+          <section class="panel">
+            <div class="panel-head">
+              <div class="panel-title">Project Sources</div>
+              <span id="mediaCount" class="panel-chip">0 assets</span>
+            </div>
+            <div class="workflow-steps" id="workflowSteps"></div>
+            <label class="upload-row">
+              <span>Add videos to Library & project</span>
+              <input id="videoUpload" type="file" accept="video/*" multiple>
+            </label>
+            <label class="upload-row">
+              <span>Add music to Library & project</span>
+              <input id="musicUpload" type="file" accept="audio/*">
+            </label>
+            <label class="upload-row">
+              <span>Add captions to Library & project</span>
+              <input id="captionUpload" type="file" accept=".srt,.vtt,.json,.txt" multiple>
+            </label>
+            <div class="import-row">
+              <input id="localPath" type="text" placeholder="Add local media path to Library">
+              <select id="localKind">
+                <option value="video">Video</option>
+                <option value="music">Music</option>
+                <option value="caption">Caption</option>
+              </select>
+              <button id="importLocal">Import</button>
+            </div>
+            <div class="media-tools">
+              <input id="mediaSearch" type="search" placeholder="Search media">
+              <select id="mediaFilter" title="Filter media" aria-label="Filter media">
+                <option value="all">All</option>
+                <option value="video">Video</option>
+                <option value="music">Music</option>
+                <option value="caption">Captions</option>
+                <option value="analyzed">Analyzed</option>
+                <option value="used">Used</option>
+              </select>
+            </div>
+            <div id="assetList" class="asset-list"></div>
+          </section>
+        </aside>
+
+        <section class="center">
+          <section class="review-deck">
+            <section class="preview-panel">
+              <div class="preview-shell">
+                <div id="previewFrame" class="preview-frame aspect-16-9">
+                  <video id="previewVideo" playsinline muted></video>
+                  <div id="captionOverlay" class="caption-overlay"></div>
+                  <div id="emptyPreview" class="empty-preview">Build a draft to preview</div>
+                </div>
+                <div id="previewFormat" class="preview-format">16:9</div>
+              </div>
+              <audio id="previewAudio"></audio>
+              <div class="transport">
+                <button id="playPause" class="play-button">Play</button>
+                <button id="stop">Stop</button>
+                <div class="mini-wave" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <span id="timeReadout">0.00 / 0.00</span>
+              </div>
+            </section>
+            <aside class="quality-panel">
+              <div class="panel-title">Draft Health</div>
+              <div id="draftHealth" class="draft-health"></div>
+              <div id="clipInsight" class="clip-insight"></div>
+            </aside>
+          </section>
+
+          <section class="builder-panel">
+            <div class="builder-head">
+              <div>
+                <div class="panel-title">Build Brief</div>
+                <div id="presetInfo" class="preset-info"></div>
+              </div>
+              <button id="advancedToggle" type="button">Advanced</button>
+            </div>
+            <div class="builder-grid">
+              <label>Preset
+                <select id="preset">
+                  <option value="balanced">Balanced</option>
+                  <option value="rapid">Rapid</option>
+                  <option value="narrative">Narrative</option>
+                  <option value="highlight">Highlight</option>
+                  <option value="themeDriven">Theme Driven</option>
+                </select>
+              </label>
+              <label>Match
+                <select id="matchStrategy">
+                  <option value="balanced">Balanced</option>
+                  <option value="motion">Motion</option>
+                  <option value="rhythm">Rhythm</option>
+                  <option value="story">Story</option>
+                  <option value="color">Color</option>
+                  <option value="random">Random</option>
+                </select>
+              </label>
+              <label>Cuts
+                <select id="cutMode">
+                  <option value="beat">Beat</option>
+                  <option value="phrase">Phrase</option>
+                  <option value="pulse">Pulse</option>
+                  <option value="free">Free</option>
+                </select>
+              </label>
+              <label>Color
+                <select id="colorMode">
+                  <option value="role">Role</option>
+                  <option value="energy">Energy</option>
+                  <option value="motion">Motion</option>
+                  <option value="rhythm">Rhythm</option>
+                  <option value="source">Source</option>
+                </select>
+              </label>
+              <label>Duration
+                <input id="targetDuration" type="number" min="5" max="3600" value="45">
+              </label>
+              <label>Aspect
+                <select id="aspect">
+                  <option value="16:9">16:9</option>
+                  <option value="9:16">9:16</option>
+                  <option value="1:1">1:1</option>
+                  <option value="4:5">4:5</option>
+                </select>
+              </label>
+              <label>FX pass
+                <select id="fxStyle">
+                  <option value="clean">Clean</option>
+                  <option value="flow">Flow</option>
+                  <option value="impact">Impact</option>
+                  <option value="loop">Loop Hook</option>
+                  <option value="glitch">Glitch Pop</option>
+                </select>
+              </label>
+              <button id="analyze">Analyze</button>
+              <button id="buildDraft">Build Draft</button>
+              <button id="openCreativeLab" type="button" class="accent-button">Creative Lab</button>
+            </div>
+            <div id="advancedBuilder" class="builder-grid advanced-builder" hidden>
+              <label>Min clip
+                <input id="minClip" type="number" min="0.4" max="60" step="0.1" value="1.1">
+              </label>
+              <label>Max clip
+                <input id="maxClip" type="number" min="0.5" max="120" step="0.1" value="4.5">
+              </label>
+              <label>Intensity
+                <input id="intensity" type="range" min="0" max="1" step="0.01" value="0.65">
+              </label>
+              <label>Random
+                <input id="randomness" type="range" min="0" max="1" step="0.01" value="0.35">
+              </label>
+              <label>Motion
+                <input id="motionWeight" type="range" min="0" max="1" step="0.01" value="0.35">
+              </label>
+              <label>Rhythm
+                <input id="rhythmWeight" type="range" min="0" max="1" step="0.01" value="0.35">
+              </label>
+              <label>Energy
+                <input id="energyWeight" type="range" min="0" max="1" step="0.01" value="0.50">
+              </label>
+              <label>Transitions
+                <select id="transitionStyle">
+                  <option value="auto">Auto</option>
+                  <option value="hard">Hard</option>
+                  <option value="soft">Soft</option>
+                  <option value="beat">Beat</option>
+                </select>
+              </label>
+              <label>FX amount
+                <input id="fxAmount" type="range" min="0" max="1" step="0.01" value="0.45">
+              </label>
+              <label>Loops
+                <input id="loopChance" type="range" min="0" max="1" step="0.01" value="0.16">
+              </label>
+              <label>Speed pulse
+                <input id="speedPulse" type="range" min="0" max="1" step="0.01" value="0.22">
+              </label>
+              <label>Genres (comma-sep for bias)
+                <input id="preferredGenres" type="text" placeholder="travel, tutorial, interview" style="width:100%; max-width: 220px;">
+              </label>
+              <label>Genre weight
+                <input id="genreWeight" type="range" min="0" max="1" step="0.01" value="0.45">
+              </label>
+              <label class="check"><input id="snapToggle" type="checkbox" checked> Snap</label>
+              <label class="check"><input id="captionToggle" type="checkbox" checked> Captions</label>
+              <label class="check"><input id="rippleToggle" type="checkbox" checked> Ripple</label>
+            </div>
+            <div id="renderStatus" class="render-status"></div>
+          </section>
+
+          <section class="timeline-panel">
+            <div class="timeline-head">
+              <div class="panel-title">Timeline</div>
+              <div class="timeline-tools">
+                <button id="splitClip">Blade</button>
+                <button id="duplicateClip">Duplicate</button>
+                <button id="deleteClip">Delete</button>
+                <button id="nudgeLeft">-0.1s</button>
+                <button id="nudgeRight">+0.1s</button>
+                <button id="fitTimeline">Fit</button>
+                <span id="ripplePill" class="tool-pill">Ripple</span>
+                <span id="snapPill" class="tool-pill">Snap beats</span>
+                <span id="captionsPill" class="tool-pill">Captions</span>
+              </div>
+              <div id="timelineStats" class="timeline-stats"></div>
+              <label>Zoom <input id="zoom" type="range" min="1" max="8" step="0.05" value="1"></label>
+            </div>
+            <div id="timelineViewport" class="timeline-viewport">
+              <div id="timeline" class="timeline"></div>
+            </div>
+          </section>
+        </section>
+
+        <aside class="inspector">
+          <section class="panel">
+            <div class="panel-head">
+              <div class="panel-title">Inspector</div>
+              <span id="selectedClipSummary" class="panel-chip">Idle</span>
+            </div>
+            <div id="inspectorBody" class="inspector-body">Select a clip or asset</div>
+          </section>
+        </aside>
+      </main>
+      <footer class="statusbar">
+        <span id="status">Ready</span>
+        <span>Space play/pause · B blade · Delete remove · Arrow nudge</span>
+      </footer>
+    </div>
+    <div id="creativeLabModal" class="creative-lab-modal" hidden>
+      <div class="creative-lab-shell" role="dialog" aria-labelledby="creativeLabTitle" aria-modal="true">
+        <header class="creative-lab-head">
+          <div>
+            <div class="panel-title" id="creativeLabTitle">Creative Lab</div>
+            <div class="creative-lab-sub">Transition Intelligence & Hook Lab — generate, compare, and apply.</div>
+          </div>
+          <button id="closeCreativeLab" type="button" class="icon-button" aria-label="Close">×</button>
+        </header>
+        <div class="creative-lab-tabs">
+          <button class="lab-tab active" data-lab-tab="ti" type="button">Transition Intelligence</button>
+          <button class="lab-tab" data-lab-tab="hooks" type="button">Hook Lab</button>
+        </div>
+        <div class="creative-lab-toolbar">
+          <label class="lab-control">Variants
+            <select id="tiVariantCount">
+              <option value="3">3</option>
+              <option value="5" selected>5</option>
+              <option value="8">8</option>
+            </select>
+          </label>
+          <label class="lab-control">Hook length
+            <input id="hookDuration" type="number" min="0.5" max="3.5" step="0.1" value="2.4">
+          </label>
+          <label class="lab-control">Hooks
+            <select id="hookCount">
+              <option value="6">6</option>
+              <option value="8" selected>8</option>
+            </select>
+          </label>
+          <button id="runTransitionIntel" type="button">Generate variants</button>
+          <button id="runHookLab" type="button">Generate hooks</button>
+        </div>
+        <div id="creativeLabStatus" class="creative-lab-status">Use current build brief settings. Analyze videos first.</div>
+        <div class="creative-lab-body">
+          <section id="tiPanel" class="lab-panel active" data-lab-panel="ti">
+            <div id="tiVariantGrid" class="variant-grid"></div>
+          </section>
+          <section id="hookPanel" class="lab-panel" data-lab-panel="hooks" hidden>
+            <div id="hookGrid" class="variant-grid hook-grid"></div>
+          </section>
+          <aside class="lab-inspector">
+            <div class="panel-title">Inspector</div>
+            <div id="labInspector" class="lab-inspector-body">
+              <p class="lab-empty">Select a variant or hook to inspect flow scores, breakdown, and actions.</p>
+            </div>
+            <div class="lab-actions">
+              <button id="previewLabItem" type="button" disabled>Preview</button>
+              <button id="applyLabItem" type="button" class="accent-button" disabled>Apply to timeline</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

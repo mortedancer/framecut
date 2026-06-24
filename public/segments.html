@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FrameCut • Segmented</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/styles.css">
+    <style>
+      /* page specific tight styles */
+      .seg-app { min-height: 100vh; display: flex; flex-direction: column; background: #0a0c10; color: #ddd; }
+      .seg-topbar { display:flex; align-items:center; gap:12px; padding:8px 14px; background:#111; border-bottom:1px solid #222; }
+      .seg-main { flex:1; display:flex; flex-direction:column; gap:8px; padding:10px; min-height:0; }
+      .seg-player-wrap { background:#000; border:1px solid #222; border-radius:8px; overflow:hidden; }
+      .seg-player-wrap video { width:100%; max-height: 46vh; display:block; background:#000; }
+      .seg-meta { display:flex; gap:12px; align-items:center; font-size:12px; color:#aaa; }
+      .seg-categories { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; overflow:hidden; }
+      .seg-cat-header { display:flex; align-items:center; gap:8px; padding:4px 8px; background:#161a20; border-radius:6px; }
+      .seg-cat-title { font-weight:700; color:#ff9aa2; }
+      .seg-cat-count { font-size:11px; color:#777; }
+      .seg-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap:8px; overflow:auto; padding:4px; background:#0b0e12; border:1px solid #222; border-radius:6px; }
+      .seg-card { background:#111; border:1px solid #2a2f38; border-radius:6px; padding:6px; font-size:11px; display:flex; flex-direction:column; gap:4px; }
+      .seg-card.playing { border-color:#38d6c5; box-shadow:0 0 0 1px #38d6c5; }
+      .seg-time { font-family:monospace; color:#ff9aa2; }
+      .seg-actions { display:flex; gap:4px; flex-wrap:wrap; }
+      .seg-actions button { font-size:10px; padding:1px 5px; height:20px; }
+      .multi-strip { display:flex; gap:6px; overflow-x:auto; padding:4px; background:#05080d; border:1px solid #222; border-radius:6px; min-height:92px; }
+      .multi-strip video { height:82px; width: auto; max-width:220px; border-radius:4px; background:#000; }
+      .cat { margin-bottom:10px; }
+      .back-link { color:#ff9aa2; text-decoration:none; }
+    </style>
+  </head>
+  <body>
+    <div class="seg-app">
+      <div class="seg-topbar">
+        <div class="brand">
+          <div class="brand-mark">CL</div>
+          <strong>Segmented View</strong>
+        </div>
+        <div id="segTitle" style="font-weight:600; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;"></div>
+        <div class="seg-meta">
+          <span id="segDuration"></span>
+          <span id="segTagCount"></span>
+        </div>
+        <a class="back-link" href="/library.html">← Back to Library</a>
+        <button id="segRefresh" type="button">Refresh</button>
+        <button id="segAnalyze" type="button" style="background:#222;color:#ff9aa2;border:1px solid #444;">Re-analyze</button>
+        <select id="segTargetProject" style="max-width:160px;height:28px;"></select>
+      </div>
+
+      <div class="seg-main">
+        <!-- Main player -->
+        <div class="seg-player-wrap">
+          <video id="segMainPlayer" controls playsinline preload="metadata" style="width:100%;"></video>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; font-size:12px;">
+          <strong id="segCurrentTime">0:00 / 0:00</strong>
+          <span id="segCurrentTag" style="color:#ff9aa2;"></span>
+          <button id="segPlayAllVisible" type="button" style="height:24px;font-size:11px;">Play visible in multi (max 4)</button>
+          <button id="segClearMulti" type="button" style="height:24px;font-size:11px;">Clear multi players</button>
+          <span style="margin-left:auto; font-size:10px; color:#666;">Click a segment card to scrub main player. Pin to multi-view for simultaneous playback (performance limited).</span>
+        </div>
+
+        <!-- Multi player strip (populated on demand, capped) -->
+        <div id="multiStrip" class="multi-strip" style="display:none;"></div>
+
+        <!-- Categorized segments -->
+        <div class="seg-categories">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <strong style="color:#ff9aa2;">Segments by category (from Auto timelines)</strong>
+            <button id="segCollapseAll" type="button" style="height:22px;font-size:10px;">Collapse all</button>
+            <button id="segExpandAll" type="button" style="height:22px;font-size:10px;">Expand all</button>
+            <span id="segTotalPhases" style="margin-left:auto;font-size:11px;color:#777;"></span>
+          </div>
+          <div id="segCategories" style="flex:1; min-height:0; overflow:auto;"></div>
+        </div>
+      </div>
+
+      <footer class="statusbar" style="padding:4px 10px;font-size:11px;">
+        <span id="segStatus">Ready — focused view for one video's tagged phases. Lightweight cards; live players limited.</span>
+      </footer>
+    </div>
+
+    <script src="/segments.js"></script>
+  </body>
+</html>

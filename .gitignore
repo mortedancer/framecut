@@ -1,0 +1,7 @@
+data/projects/
+data/jobs/
+data/library/
+*.log
+node_modules/
+.DS_Store
+Thumbs.db

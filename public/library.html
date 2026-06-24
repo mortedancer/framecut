@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FrameCut Library</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app library-app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">FC</div>
+          <div>
+            <strong>FrameCut Library</strong>
+            <span id="libraryHealth">Loading</span>
+          </div>
+        </div>
+        <div class="brief-strip">
+          <span class="brief-label">Library</span>
+          <span id="librarySummary">Sources, markups, and reusable annotations</span>
+        </div>
+        <div class="top-actions library-actions">
+          <a class="nav-button" href="/">Back to Studio</a>
+          <button class="workspace-tab active" data-workspace-tab="sources" type="button">Sources</button>
+          <button class="workspace-tab" data-workspace-tab="projects" type="button">Projects</button>
+          <button class="workspace-tab" data-workspace-tab="annotate" type="button">Annotate</button>
+          <button class="workspace-tab" data-workspace-tab="themes" type="button">Themes</button>
+          <button id="refreshLibrary">Refresh</button>
+          <button id="newMarkup" disabled>New markup</button>
+          <button id="saveMarkup" disabled>Save now</button>
+          <button id="deleteMarkup" disabled>Delete markup</button>
+        </div>
+      </header>
+
+      <main class="library-workspace">
+        <div class="library-mode-strip">
+          <div>
+            <b id="workspaceModeTitle">Media Sources</b>
+            <span id="workspaceModeHint">Search, select, and inspect reusable library media.</span>
+          </div>
+          <div class="theme-switcher">
+            <span>Theme</span>
+            <button class="theme-option active" data-theme="studio" type="button">Studio</button>
+            <button class="theme-option" data-theme="daylight" type="button">Daylight</button>
+            <button class="theme-option" data-theme="console" type="button">Console</button>
+          </div>
+        </div>
+
+        <section id="libraryProjectsPanel" class="panel library-projects-panel workspace-section" data-section="projects" hidden>
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">Projects</div>
+              <div class="source-title">Project workspace is separate from media source storage. Pick a project, then add selected sources.</div>
+            </div>
+            <span id="projectCount" class="panel-chip">0 projects</span>
+          </div>
+          <div class="project-rail-actions">
+            <button id="reloadProjects" type="button">Reload projects</button>
+            <button id="addSelectedSourcesToProjectTop" type="button">Add selected sources</button>
+          </div>
+          <div id="projectList" class="project-list"></div>
+        </section>
+
+        <section id="libraryThemesPanel" class="panel library-themes-panel workspace-section" data-section="themes" hidden>
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">UI Themes</div>
+              <div class="source-title">Several visual themes are available without changing Library data.</div>
+            </div>
+          </div>
+          <div class="theme-proposals">
+            <button class="theme-card active" data-theme="studio" type="button">
+              <b>Timeline Studio</b>
+              <span>Dense dark editor, high contrast cursors, best for long annotation sessions.</span>
+            </button>
+            <button class="theme-card" data-theme="daylight" type="button">
+              <b>Daylight Review</b>
+              <span>Light, spreadsheet-like source review for library maintenance and searching.</span>
+            </button>
+            <button class="theme-card" data-theme="console" type="button">
+              <b>Signal Console</b>
+              <span>Compact dark diagnostic layout with sharper lanes and stronger status colors.</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="library-three-col">
+        <aside class="panel library-list-panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">Media Sources</div>
+              <div id="selectionSummary" class="source-title">0 selected for project</div>
+            </div>
+            <span id="libraryCount" class="panel-chip">0 items</span>
+          </div>
+          <div class="media-tools">
+            <input id="librarySearch" type="search" placeholder="Search source, tag, annotation">
+            <select id="libraryType" aria-label="Filter type">
+              <option value="all">All</option>
+              <option value="video">Video</option>
+              <option value="music">Music</option>
+              <option value="caption">Captions</option>
+              <option value="marked">Marked</option>
+            </select>
+          </div>
+          <div class="library-source-mode" role="tablist" aria-label="Media source browser mode">
+            <button type="button" data-source-browser-mode="sources" class="active">Sources</button>
+            <button type="button" data-source-browser-mode="segments">Segment Finder</button>
+          </div>
+          <div class="library-ingest">
+            <label>Add media to Library
+              <input id="libraryUpload" type="file" accept="video/*,audio/*,.srt,.vtt,.json,.txt" multiple>
+            </label>
+            <div class="library-local-import">
+              <input id="libraryLocalPath" type="text" placeholder="Local media path">
+              <select id="libraryImportKind" aria-label="Library import kind">
+                <option value="video">Video</option>
+                <option value="music">Music</option>
+                <option value="caption">Caption</option>
+              </select>
+              <button id="libraryImportLocal" type="button">Add</button>
+            </div>
+            <div id="libraryIngestStatus" class="asset-meta">New video/music is analyzed in Library before project use.</div>
+          </div>
+          <div id="tagSearchContainer" class="tag-search-container">
+            <!-- Populated by JS: tag filter chips, lightweight thumbnail grid, grouping controls, proposals -->
+          </div>
+          <div id="libraryList" class="library-list"></div>
+        </aside>
+
+        <section class="panel library-detail-panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">Source Preview</div>
+              <div id="sourceTitle" class="source-title">Select a library source</div>
+            </div>
+            <span id="sourceMeta" class="panel-chip">Idle</span>
+          </div>
+          <div id="sourcePreview" class="library-preview"></div>
+          <div id="exposureStrip" class="exposure-strip">
+            <div id="exposureCursor" class="exposure-cursor"></div>
+            <span>video frame cursor</span>
+          </div>
+          <section class="marking-console">
+            <div class="marking-transport">
+              <button id="libraryPlay" type="button">Play</button>
+              <button id="markSegment" type="button" disabled>Mark start</button>
+              <button id="clearMark" type="button" disabled>Clear mark</button>
+              <label>Speed
+                <select id="playbackSpeed">
+                  <option value="0.5">0.5x</option>
+                  <option value="0.75">0.75x</option>
+                  <option value="1" selected>1x</option>
+                  <option value="1.25">1.25x</option>
+                  <option value="1.5">1.5x</option>
+                  <option value="2">2x</option>
+                </select>
+              </label>
+              <label class="check"><input id="loopSelection" type="checkbox" checked> Loop selected</label>
+              <span id="timeDisplay">0:00.00 / 0:00.00</span>
+            </div>
+            <div id="mediaTimeline" class="media-timeline">
+              <div id="timelineFill" class="timeline-fill"></div>
+              <div id="markupRange" class="markup-range" hidden></div>
+              <div id="annotationLanes" class="annotation-lanes"></div>
+              <div id="timelineSegments" class="timeline-segments"></div>
+              <div id="timelinePlayhead" class="timeline-playhead"></div>
+            </div>
+            <div class="timeline-hints">
+              <span id="markHint">Click Mark start while watching. Click again to finish the segment.</span>
+              <span class="lane-mode-controls">
+                Annotations
+                <button class="lane-mode active" data-lane-mode="multi" type="button">multi</button>
+                <button class="lane-mode" data-lane-mode="single" type="button">single</button>
+                <button class="lane-mode" data-lane-mode="off" type="button">off</button>
+                <button class="timeline-zoom-btn" data-zoom-action="out" type="button">−</button>
+                <span id="timelineZoom">100%</span>
+                <button class="timeline-zoom-btn" data-zoom-action="in" type="button">+</button>
+              </span>
+              <span id="markStats">0 marked · no selection</span>
+            </div>
+          </section>
+          <div class="markup-tabs" id="markupTabs"></div>
+          <section class="markup-editor">
+            <div class="editor-grid">
+              <label>Name
+                <input id="markupName" type="text" placeholder="Actor A closeups">
+              </label>
+              <label>Tags
+                <input id="markupTags" type="text" placeholder="actor-a, interview, close-up">
+              </label>
+            </div>
+            <label>Description
+              <textarea id="markupDescription" placeholder="What this markup is for"></textarea>
+            </label>
+            <div class="segment-compose">
+              <button id="setSegmentStart" type="button">Current to start</button>
+              <button id="setSegmentEnd" type="button">Current to end</button>
+              <label>Start <input id="segmentStart" type="number" min="0" step="0.01" value="0"></label>
+              <label>End <input id="segmentEnd" type="number" min="0" step="0.01" value="1"></label>
+              <label>Label <input id="segmentLabel" type="text" placeholder="Actor smiles"></label>
+              <label>Tags <input id="segmentTags" type="text" placeholder="actor-a, smile"></label>
+              <label class="segment-note">Annotation
+                <textarea id="segmentAnnotation" placeholder="Why this span matters"></textarea>
+              </label>
+              <button id="addSegment" type="button" disabled>Add segment</button>
+            </div>
+          </section>
+        </section>
+
+        <aside class="panel segments-panel">
+          <div class="panel-head">
+            <div class="panel-title">Segments</div>
+            <span id="segmentCount" class="panel-chip">0 segments</span>
+          </div>
+          <div class="segment-bulk-tools">
+            <button id="selectAllSegments" type="button">Select all</button>
+            <button id="clearSegmentSelection" type="button">Clear</button>
+            <input id="bulkTag" type="text" placeholder="tag selected">
+            <button id="applyBulkTag" type="button">Apply tag</button>
+          </div>
+          <div id="segmentList" class="segment-list"></div>
+        </aside>
+        </div> <!-- /.library-three-col -->
+      </main>
+      <footer class="statusbar">
+        <span id="libraryStatus">Ready</span>
+        <span>Library markups are saved on the source, not inside a project.</span>
+      </footer>
+    </div>
+    <script src="/library.js"></script>
+  </body>
+</html>

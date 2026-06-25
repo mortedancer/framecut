@@ -6,6 +6,7 @@ const path = require("path");
 const os = require("os");
 const { spawnSync } = require("child_process");
 const { downscaleToCanonicalTags, computeCanonicalMatchQuality, CANONICAL_SCENE_TAGS } = require("../lib/markupers");
+const { applyTagBias } = require("../lib/caption-profiles");
 
 let _logger;
 function getLogger() {
@@ -101,7 +102,12 @@ function mergeActivities(activities, interval = 1.5) {
   return merged;
 }
 
+function resolveCaptionCtx(helpers) {
+  return helpers?.captionContext || helpers?.project?.captionContext || {};
+}
+
 async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
+  const ctx = resolveCaptionCtx(helpers);
   const interval = parseFloat(process.env.FRAMECUT_VLM_INTERVAL || '1.5');
   const maxFrames = parseInt(process.env.FRAMECUT_VLM_MAX_FRAMES || '120', 10);
 
@@ -145,7 +151,11 @@ async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
     if (onProgress) onProgress({ type: 'progress', message: `Extracted ${frameInfos.length} frames. Starting VLM queries...`, step: 'vlm_analysis', current: 0, total: frameInfos.length });
 
     const rawActivities = [];
-    const canonicalListStr = CANONICAL_SCENE_TAGS.join(', ');
+    const canonicalList = Array.isArray(ctx.canonicalTags) && ctx.canonicalTags.length
+      ? ctx.canonicalTags
+      : CANONICAL_SCENE_TAGS;
+    const canonicalListStr = canonicalList.join(', ');
+    const extraInstructions = ctx.instructions ? `${ctx.instructions}\n` : '';
     let lastPrimaryTag = null;
 
     for (let fidx = 0; fidx < frameInfos.length; fidx++) {
@@ -159,7 +169,7 @@ async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
           contextPrompt = `CONTINUITY: The previous sampled frame (~${interval}s earlier) was primarily "${lastPrimaryTag}". If the SAME dominant scene type continues, output that EXACT canonical tag. Switch ONLY when a clearly different scene type is visible. `;
         }
 
-        const promptText = contextPrompt + `You are a professional video scene analyzer. At timestamp ${f.time.toFixed(1)}s, identify the SINGLE most dominant visible scene type or activity. Output ONLY one JSON object (no markdown):\n` +
+        const promptText = contextPrompt + extraInstructions + `You are a professional video scene analyzer. At timestamp ${f.time.toFixed(1)}s, identify the SINGLE most dominant visible scene type or activity. Output ONLY one JSON object (no markdown):\n` +
           `{"description": "short neutral description (max 18 words)", "acts": ["EXACT canonical tag from the list if it matches, else empty"], "intensity": 0.0-1.0}\n` +
           `Rules: 1) Name the clearest scene type. 2) Prefer exact strings from the canonical list. 3) Keep descriptions factual and family-friendly. 4) No invented tags.\n` +
           `Canonical tags: ${canonicalListStr}`;
@@ -214,7 +224,13 @@ async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
           intensity: safeIntensity
         });
 
-        const normForLive = downscaleToCanonicalTags(parsed.description || content.slice(0, 220), Array.isArray(parsed.acts) ? parsed.acts : [], undefined, { lastTag: lastPrimaryTag });
+        let normForLive = downscaleToCanonicalTags(
+          parsed.description || content.slice(0, 220),
+          Array.isArray(parsed.acts) ? parsed.acts : [],
+          canonicalList,
+          { lastTag: lastPrimaryTag }
+        );
+        normForLive = applyTagBias(normForLive, ctx);
         if (onProgress) onProgress({ type: 'activity_detected', time: f.time, tags: normForLive, text: parsed.description || content.slice(0, 220), index: fidx + 1, total: frameInfos.length });
 
         if (normForLive && normForLive[0] && normForLive[0] !== 'unclassified') {
@@ -229,8 +245,9 @@ async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
 
     let hystTag = lastPrimaryTag;
     const processed = rawActivities.map(r => {
-      const normTags = downscaleToCanonicalTags(r.description || '', r.acts || [], undefined, { lastTag: hystTag });
-      const matchQ = computeCanonicalMatchQuality(r.description || '', r.acts || []);
+      let normTags = downscaleToCanonicalTags(r.description || '', r.acts || [], canonicalList, { lastTag: hystTag });
+      normTags = applyTagBias(normTags, ctx);
+      const matchQ = computeCanonicalMatchQuality(r.description || '', r.acts || [], canonicalList);
       const calibrated = (r.intensity || 0.75) * (0.5 + 0.5 * matchQ);
       if (normTags && normTags[0] && normTags[0] !== 'unclassified') {
         hystTag = normTags[0];
@@ -272,11 +289,15 @@ async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
   }
 }
 
-function normalizeCustomCues(rawCues) {
+function normalizeCustomCues(rawCues, ctx = {}) {
+  const canonicalList = Array.isArray(ctx.canonicalTags) && ctx.canonicalTags.length
+    ? ctx.canonicalTags
+    : CANONICAL_SCENE_TAGS;
   return rawCues.map(c => {
     const rawTags = c.tags || c.acts || [];
-    const normTags = downscaleToCanonicalTags(c.text || c.description || "", rawTags);
-    const matchQ = computeCanonicalMatchQuality(c.text || c.description || "", rawTags);
+    let normTags = downscaleToCanonicalTags(c.text || c.description || "", rawTags, canonicalList);
+    normTags = applyTagBias(normTags, ctx);
+    const matchQ = computeCanonicalMatchQuality(c.text || c.description || "", rawTags, canonicalList);
     const baseSal = Number(c.salience ?? c.intensity ?? 0.75);
     const calibrated = baseSal * (0.5 + 0.5 * matchQ);
     return {
@@ -299,6 +320,7 @@ module.exports = {
   async caption({ asset, absPath, helpers, onProgress }) {
     const duration = asset.duration || 0;
     if (!absPath || !duration) return [];
+    const ctx = resolveCaptionCtx(helpers);
 
     const customCmd = process.env.FRAMECUT_SCENE_TAGGER_CMD;
     if (customCmd) {
@@ -332,7 +354,7 @@ module.exports = {
       }
 
       const rawCues = Array.isArray(parsed) ? parsed : (parsed.cues || parsed.activities || []);
-      return normalizeCustomCues(rawCues);
+      return normalizeCustomCues(rawCues, ctx);
     }
 
     try {

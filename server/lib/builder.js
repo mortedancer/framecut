@@ -329,10 +329,28 @@ function buildDraft(project, userOptions = {}) {
   };
 }
 
+function resolveTargetDuration(project, userOptions = {}) {
+  const raw = Number(userOptions.targetDuration ?? -1);
+  if (raw > 0) return clamp(raw, 5, 3600);
+
+  const music = (project.assets || []).find((asset) => asset.type === "music");
+  let duration = Number(music?.duration || 0);
+
+  const hook = project.timeline?.hookApplied;
+  if (hook?.duration && hook.mode === "prepend") {
+    duration += Number(hook.duration);
+  }
+
+  if (duration > 0) return clamp(duration, 5, 3600);
+  if (project.timeline?.duration > 0) return clamp(project.timeline.duration, 5, 3600);
+  return 45;
+}
+
 function normalizeOptions(project, presetName, preset, userOptions) {
   const options = {
     preset: presetName,
-    targetDuration: clamp(userOptions.targetDuration ?? 45, 5, 3600),
+    targetDuration: resolveTargetDuration(project, userOptions),
+    targetDurationAuto: Number(userOptions.targetDuration ?? -1) <= 0,
     minClip: clamp(userOptions.minClip ?? preset.minClip, 0.35, 60),
     maxClip: clamp(userOptions.maxClip ?? preset.maxClip, 0.45, 120),
     intensity: clamp(userOptions.intensity ?? 0.65, 0, 1),
@@ -872,5 +890,6 @@ function mulberry32(seed) {
 
 module.exports = {
   PRESETS,
-  buildDraft
+  buildDraft,
+  resolveTargetDuration
 };

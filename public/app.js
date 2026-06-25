@@ -57,6 +57,7 @@ function bindElements() {
     "render", "renderStatus", "presetInfo", "advancedToggle", "advancedBuilder", "draftHealth", "clipInsight",
     "fitTimeline", "ripplePill", "snapPill", "captionsPill", "selectedClipSummary",
     "zoom", "timelineStats", "timelineViewport", "timeline", "inspectorBody",
+    "projectTagCount", "projectTagList", "captionProfile", "captionInstructions", "rebuildTagset",
     "openCreativeLab", "creativeLabModal", "closeCreativeLab", "tiVariantCount", "hookDuration",
     "hookCount", "runTransitionIntel", "runHookLab", "creativeLabStatus", "tiVariantGrid", "hookGrid",
     "labInspector", "previewLabItem", "applyLabItem", "tiPanel", "hookPanel"
@@ -83,6 +84,9 @@ function bindEvents() {
   });
   el.analyze.addEventListener("click", analyzeProject);
   el.buildDraft.addEventListener("click", buildDraft);
+  el.rebuildTagset?.addEventListener("click", rebuildProjectTagset);
+  el.captionProfile?.addEventListener("change", saveCaptionerConfig);
+  el.captionInstructions?.addEventListener("change", saveCaptionerConfig);
   el.openCreativeLab?.addEventListener("click", openCreativeLab);
   el.closeCreativeLab?.addEventListener("click", closeCreativeLab);
   el.creativeLabModal?.addEventListener("click", (event) => {
@@ -279,8 +283,17 @@ async function loadProject(id) {
 
 function hydrateBuilderFromProject() {
   const timeline = state.project?.timeline;
-  if (!timeline) return;
-  el.targetDuration.value = Math.max(5, Math.round(timeline.duration || 45));
+  if (timeline?.options?.targetDurationAuto) {
+    el.targetDuration.value = -1;
+  } else if (timeline) {
+    el.targetDuration.value = Math.max(5, Math.round(timeline.duration || 45));
+  } else {
+    el.targetDuration.value = -1;
+  }
+  if (!timeline) {
+    syncTagsetUiFromProject();
+    return;
+  }
   el.aspect.value = timeline.aspect || "16:9";
   if (timeline.options?.preset) el.preset.value = timeline.options.preset;
   if (timeline.options?.matchStrategy) el.matchStrategy.value = timeline.options.matchStrategy;
@@ -300,6 +313,83 @@ function hydrateBuilderFromProject() {
   el.rippleToggle.checked = timeline.options?.ripple !== false;
   state.ripple = el.rippleToggle.checked;
   updateBuilderPreview();
+  syncTagsetUiFromProject();
+}
+
+function syncTagsetUiFromProject() {
+  const tagset = state.project?.tagset || {};
+  const captioner = state.project?.captioner || {};
+  if (el.captionProfile) el.captionProfile.value = captioner.profile || tagset.profile || "general";
+  if (el.captionInstructions) {
+    el.captionInstructions.value = captioner.customInstructions || tagset.customInstructions || "";
+  }
+  if (el.preferredGenres && (tagset.activeTags || []).length) {
+    el.preferredGenres.value = tagset.activeTags.join(", ");
+  }
+  renderProjectTagset();
+}
+
+function renderProjectTagset() {
+  if (!el.projectTagList) return;
+  const tagset = state.project?.tagset || {};
+  const tags = tagset.tags || [];
+  const activeCount = (tagset.activeTags || tags.filter((e) => (typeof e === "string" ? true : e.active !== false)).map((e) => (typeof e === "string" ? e : e.tag))).length;
+  if (el.projectTagCount) el.projectTagCount.textContent = `${activeCount} active`;
+
+  if (!state.project) {
+    el.projectTagList.innerHTML = `<div class="asset-meta">Open a project to manage tags.</div>`;
+    return;
+  }
+  if (!tags.length) {
+    el.projectTagList.innerHTML = `<div class="asset-meta">Import videos and click Rebuild to derive project tags.</div>`;
+    return;
+  }
+
+  el.projectTagList.innerHTML = tags.map((entry) => {
+    const tag = typeof entry === "string" ? entry : entry.tag;
+    const active = typeof entry === "string" ? !(tagset.disabled || {})[tag] : entry.active !== false && !(tagset.disabled || {})[tag];
+    const prot = typeof entry === "object" && entry.protected;
+    const freq = typeof entry === "object" && entry.freq ? ` · ${entry.freq}` : "";
+    return `<span class="project-tag-chip${active ? "" : " inactive"}${prot ? " protected" : ""}" data-tag="${escapeAttr(tag)}">
+      <label><input type="checkbox" data-tag-toggle="${escapeAttr(tag)}" ${active ? "checked" : ""}> ${escapeHtml(tag)}${freq}</label>
+    </span>`;
+  }).join("");
+
+  el.projectTagList.querySelectorAll("[data-tag-toggle]").forEach((input) => {
+    input.addEventListener("change", () => toggleProjectTag(input.dataset.tagToggle, input.checked));
+  });
+}
+
+async function toggleProjectTag(tag, active) {
+  if (!state.project?.id) return;
+  const data = await api(`/api/projects/${state.project.id}/tagset/toggle`, {
+    method: "POST",
+    body: { tag, active }
+  });
+  state.project = data.project;
+  syncTagsetUiFromProject();
+}
+
+async function rebuildProjectTagset() {
+  if (!state.project?.id) return;
+  setStatus("Rebuilding project tagset");
+  const data = await api(`/api/projects/${state.project.id}/tagset/rebuild`, { method: "POST", body: {} });
+  state.project = data.project;
+  syncTagsetUiFromProject();
+  setStatus("Project tagset rebuilt");
+}
+
+async function saveCaptionerConfig() {
+  if (!state.project?.id) return;
+  const data = await api(`/api/projects/${state.project.id}/captioner`, {
+    method: "PUT",
+    body: {
+      profile: el.captionProfile?.value || "general",
+      customInstructions: el.captionInstructions?.value || ""
+    }
+  });
+  state.project = data.project;
+  syncTagsetUiFromProject();
 }
 
 async function uploadFiles(files, kind) {
@@ -720,9 +810,11 @@ function showLiveAnalysisVisualizer(asset) {
 }
 
 function collectBuildOptions(extra = {}) {
+  const rawDur = Number(el.targetDuration.value);
+  const activeTags = (state.project?.tagset?.activeTags || []).filter(Boolean);
   return {
     preset: el.preset.value,
-    targetDuration: Number(el.targetDuration.value),
+    targetDuration: rawDur <= 0 ? -1 : rawDur,
     minClip: Number(el.minClip.value),
     maxClip: Number(el.maxClip.value),
     intensity: Number(el.intensity.value),
@@ -742,7 +834,9 @@ function collectBuildOptions(extra = {}) {
     snapToBeats: el.snapToggle.checked,
     includeCaptions: el.captionToggle.checked,
     ripple: el.rippleToggle.checked,
-    preferredGenres: (el.preferredGenres?.value || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean),
+    preferredGenres: (el.preferredGenres?.value || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean).length
+      ? (el.preferredGenres?.value || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
+      : activeTags,
     genreWeight: Number(el.genreWeight?.value || 0.45),
     ...extra
   };
@@ -1141,6 +1235,7 @@ function pollJob(id) {
 
 function renderAll() {
   renderStudioState();
+  renderProjectTagset();
   renderAssets();
   updatePreviewAspect();
   renderTimelineStats();
@@ -1188,7 +1283,7 @@ function renderBriefSummary() {
   const preset = state.presets[el.preset?.value] || {};
   const parts = [
     preset.label || el.preset?.selectedOptions?.[0]?.textContent || "Balanced",
-    `${Math.round(Number(el.targetDuration?.value || state.project?.timeline?.duration || 45))}s`,
+    Number(el.targetDuration?.value) <= 0 ? "auto length" : `${Math.round(Number(el.targetDuration?.value || state.project?.timeline?.duration || 45))}s`,
     el.aspect?.value || state.project?.timeline?.aspect || "16:9",
     `${el.cutMode?.value || "beat"} cuts`,
     `${el.fxStyle?.value || "clean"} FX`,

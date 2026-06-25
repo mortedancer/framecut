@@ -437,8 +437,8 @@ function renderLibraryList() {
     const checked = state.selectedForGroup.has(item.id) ? " checked" : "";
     const analysis = analysisStatusText(item);
     const thumb = item.type === "video"
-      ? `<img class="library-thumb" loading="lazy" src="${thumbnailUrl(item, 0.25)}" alt="">`
-      : `<div class="library-thumb ${escapeHtml(item.type)}">${escapeHtml(item.type === "music" ? "Audio" : "File")}</div>`;
+      ? `<div class="library-thumb-wrap"><button type="button" class="library-thumb-delete" data-delete-library="${escapeAttr(item.id)}" title="Remove from library">&#128465;</button><img class="library-thumb" loading="lazy" src="${thumbnailUrl(item, 0.25)}" alt=""></div>`
+      : `<div class="library-thumb-wrap"><button type="button" class="library-thumb-delete" data-delete-library="${escapeAttr(item.id)}" title="Remove from library">&#128465;</button><div class="library-thumb ${escapeHtml(item.type)}">${escapeHtml(item.type === "music" ? "Audio" : "File")}</div></div>`;
     return `
       <div class="library-item${selected}" role="button" tabindex="0" data-library-id="${escapeAttr(item.id)}">
         ${thumb}
@@ -461,9 +461,30 @@ function renderLibraryList() {
     `;
   }).join("");
   el.libraryList.innerHTML = placeholderHtml + itemHtml;
+  el.libraryList.querySelectorAll("[data-delete-library]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.deleteLibrary;
+      const item = state.items.find((x) => x.id === id);
+      if (!item) return;
+      if (!confirm(`Remove "${item.name}" from the library? This cannot be undone.`)) return;
+      try {
+        await api(`/api/library/${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (state.selectedId === id) {
+          state.selectedId = null;
+          state.detail = null;
+        }
+        state.selectedForGroup.delete(id);
+        await loadLibrary();
+        setStatus("Removed from library");
+      } catch (err) {
+        setStatus(`Delete failed: ${err.message}`);
+      }
+    });
+  });
   el.libraryList.querySelectorAll("[data-library-id]").forEach((button) => {
     button.addEventListener("click", (e) => {
-      if (e.target.closest(".seg-link") || e.target.closest("[data-source-select]")) return;
+      if (e.target.closest(".seg-link") || e.target.closest("[data-source-select]") || e.target.closest("[data-delete-library]")) return;
       selectItem(button.dataset.libraryId);
     });
     button.addEventListener("keydown", (e) => {

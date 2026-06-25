@@ -41,6 +41,7 @@ const {
 const {
   applyLibraryAnalysis,
   createLibraryMarkup,
+  deleteLibraryItem,
   deleteLibraryMarkup,
   deriveContentTags,
   buildGenreTimelines,
@@ -77,6 +78,8 @@ const { PRESETS, buildDraft } = require("./lib/builder");
 const { buildDraftVariants, scoreTimelineFlow } = require("./lib/flow-score");
 const { generateHooks, applyHookToTimeline, HOOK_STYLES } = require("./lib/hook-lab");
 const { getJob, startRenderJob } = require("./lib/render");
+const { buildProjectTagset, toggleProjectTag } = require("./lib/project-tagset");
+const { listCaptionProfiles, resolveCaptionContext } = require("./lib/caption-profiles");
 
 const PORT = Number(process.env.PORT || 5178);
 const PUBLIC_ROOT = path.join(ROOT, "public");
@@ -198,6 +201,10 @@ async function handleApi(req, res, url) {
     sendJson(res, 200, { styles: HOOK_STYLES.map((style) => ({ id: style.id, label: style.label, description: style.description })) });
     return;
   }
+  if (parts[1] === "caption-profiles" && req.method === "GET") {
+    sendJson(res, 200, { profiles: listCaptionProfiles() });
+    return;
+  }
   if (parts[1] === "library") {
     await handleLibraryApi(req, res, url);
     return;
@@ -245,18 +252,21 @@ async function handleApi(req, res, url) {
   }
   if (action === "library-assets" && req.method === "POST") {
     const asset = await attachLibraryAsset(req, project);
+    if (asset.type === "video") await syncProjectTagset(project);
     await saveProject(project);
     sendJson(res, 200, { asset: assetPublicFields(asset), project: publicProject(project) });
     return;
   }
   if (action === "upload" && req.method === "POST") {
     const asset = await uploadAsset(req, url, project);
+    if (asset.type === "video") await syncProjectTagset(project);
     await saveProject(project);
     sendJson(res, 201, { asset: assetPublicFields(asset), project: publicProject(project) });
     return;
   }
   if (action === "import-local" && req.method === "POST") {
     const asset = await importLocalAsset(req, project);
+    if (asset.type === "video") await syncProjectTagset(project);
     await saveProject(project);
     sendJson(res, 201, { asset: assetPublicFields(asset), project: publicProject(project) });
     return;
@@ -264,6 +274,7 @@ async function handleApi(req, res, url) {
   if (action === "analyze" && req.method === "POST") {
     const body = await parseJsonBody(req).catch(() => ({}));
     await analyzeProject(project, body);
+    await syncProjectTagset(project);
     await saveProject(project);
     sendJson(res, 200, { project: publicProject(project) });
     return;
@@ -357,8 +368,68 @@ async function handleApi(req, res, url) {
     sendJson(res, 202, { job });
     return;
   }
+  if (action === "tagset" && req.method === "GET") {
+    sendJson(res, 200, { tagset: project.tagset || {}, captioner: project.captioner || {} });
+    return;
+  }
+  if (action === "tagset" && parts[4] === "rebuild" && req.method === "POST") {
+    const body = await parseJsonBody(req).catch(() => ({}));
+    await syncProjectTagset(project, body);
+    await saveProject(project);
+    sendJson(res, 200, { tagset: project.tagset, project: publicProject(project) });
+    return;
+  }
+  if (action === "tagset" && parts[4] === "toggle" && req.method === "POST") {
+    const body = await parseJsonBody(req).catch(() => ({}));
+    project.tagset = toggleProjectTag(project, body.tag, body.active);
+    project.analysis = project.analysis || {};
+    project.analysis.contentTags = project.tagset.activeTags || [];
+    await saveProject(project);
+    sendJson(res, 200, { tagset: project.tagset, project: publicProject(project) });
+    return;
+  }
+  if (action === "tagset" && req.method === "PUT") {
+    const body = await parseJsonBody(req).catch(() => ({}));
+    project.tagset = { ...(project.tagset || {}), ...body };
+    if (Array.isArray(body.protected)) project.tagset.protected = body.protected;
+    if (body.customInstructions != null) project.tagset.customInstructions = String(body.customInstructions);
+    if (body.profile) project.tagset.profile = body.profile;
+    project.analysis = project.analysis || {};
+    project.analysis.contentTags = (project.tagset.tags || [])
+      .filter((e) => {
+        const t = typeof e === "string" ? e : e.tag;
+        return t && !(project.tagset.disabled || {})[t] && (typeof e === "string" || e.active !== false);
+      })
+      .map((e) => (typeof e === "string" ? e : e.tag));
+    project.tagset.activeTags = project.analysis.contentTags;
+    await saveProject(project);
+    sendJson(res, 200, { tagset: project.tagset, project: publicProject(project) });
+    return;
+  }
+  if (action === "captioner" && req.method === "PUT") {
+    const body = await parseJsonBody(req).catch(() => ({}));
+    project.captioner = { ...(project.captioner || {}), ...body };
+    if (body.profile) {
+      project.tagset = project.tagset || {};
+      project.tagset.profile = body.profile;
+    }
+    if (body.customInstructions != null) {
+      project.tagset = project.tagset || {};
+      project.tagset.customInstructions = String(body.customInstructions);
+    }
+    await saveProject(project);
+    sendJson(res, 200, { captioner: project.captioner, project: publicProject(project) });
+    return;
+  }
 
   throw Object.assign(new Error("Project route not found"), { statusCode: 404 });
+}
+
+async function syncProjectTagset(project, options = {}) {
+  project.tagset = await buildProjectTagset(project, (id) => getLibraryItem(id), options);
+  project.analysis = project.analysis || {};
+  project.analysis.contentTags = project.tagset.activeTags || [];
+  return project.tagset;
 }
 
 async function handleLibraryApi(req, res, url) {
@@ -387,6 +458,12 @@ async function handleLibraryApi(req, res, url) {
     const item = await getLibraryItem(itemId);
     if (!item) throw Object.assign(new Error("Library source not found."), { statusCode: 404 });
     sendJson(res, 200, { item: publicLibraryItemDetail(item) });
+    return;
+  }
+  if (parts.length === 3 && req.method === "DELETE") {
+    const item = await deleteLibraryItem(itemId);
+    if (!item) throw Object.assign(new Error("Library source not found."), { statusCode: 404 });
+    sendJson(res, 200, { ok: true, id: item.id });
     return;
   }
   if (parts[3] === "markups" && parts.length === 4 && req.method === "POST") {
@@ -733,7 +810,11 @@ async function analyzeProject(project, options) {
   const videoAssets = project.assets.filter((asset) => asset.type === "video");
   const musicAssets = project.assets.filter((asset) => asset.type === "music");
   const captionerReports = [];
-  const analysisKey = buildAnalysisKey(options);
+  const captionContext = resolveCaptionContext(project, options);
+  const enabledCaptioners = options.captioners
+    || project.captioner?.captioners
+    || ["scene-vlm", "sidecar", "filename"];
+  const analysisKey = buildAnalysisKey({ ...options, captioners: enabledCaptioners });
   const audioKey = "audio:v1";
 
   for (const asset of videoAssets) {
@@ -768,7 +849,10 @@ async function analyzeProject(project, options) {
     }
     const absPath = assetAbsPath(asset);
     if (!asset.duration) Object.assign(asset, await probeMedia(absPath));
-    const captions = await runCaptioners(asset, project, { enabled: options.captioners });
+    const captions = await runCaptioners(asset, project, {
+      enabled: enabledCaptioners,
+      captionContext
+    });
     asset.captions = captions.cues;
     captionerReports.push({ assetId: asset.id, assetName: asset.name, reports: captions.reports });
     if (asset.hasAudio) {

@@ -53,6 +53,21 @@ async function createProject(name = "Untitled cut") {
       height: 720,
       snapToBeats: true,
       burnCaptions: true
+    },
+    tagset: {
+      tags: [],
+      activeTags: [],
+      disabled: {},
+      protected: ["unclassified"],
+      profile: "general",
+      customInstructions: "",
+      rebuiltAt: null
+    },
+    captioner: {
+      profile: "general",
+      customInstructions: "",
+      protectedTags: [],
+      captioners: ["scene-vlm", "sidecar", "filename"]
     }
   };
   await ensureDir(path.join(dir, "uploads", "video"));

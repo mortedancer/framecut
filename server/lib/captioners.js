@@ -26,6 +26,7 @@ async function runCaptioners(asset, project, options = {}) {
     normalizeCues,
     project,
     asset,
+    captionContext: options.captionContext || null,
     onProgress: options.onProgress || null
   };
 

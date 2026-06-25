@@ -1090,6 +1090,42 @@ function computeThumbnailPaths(item, rawTime = 0) {
   return { relPath, absPath, time: round(time, 3) };
 }
 
+async function deleteLibraryItem(id) {
+  const manifest = await readLibrary();
+  const index = manifest.items.findIndex((entry) => entry.id === id);
+  if (index === -1) return null;
+  const item = manifest.items[index];
+
+  const pathsToRemove = new Set();
+  try {
+    pathsToRemove.add(libraryAbsPath(item));
+  } catch {}
+  if (item.analysisProxy?.path) {
+    try { pathsToRemove.add(libraryAbsPath(item.analysisProxy.path)); } catch {}
+  }
+
+  for (const rel of pathsToRemove) {
+    await fs.rm(rel, { force: true }).catch(() => {});
+  }
+
+  const hashPrefix = String(item.hash || "").slice(0, 16);
+  if (hashPrefix) {
+    for (const root of [THUMBS_ROOT, SEGMENTS_ROOT, PROXIES_ROOT]) {
+      const entries = await fs.readdir(root).catch(() => []);
+      for (const name of entries) {
+        if (name.startsWith(hashPrefix)) {
+          await fs.rm(path.join(root, name), { force: true }).catch(() => {});
+        }
+      }
+    }
+  }
+
+  manifest.items.splice(index, 1);
+  await writeLibrary(manifest);
+  logger.info("library item deleted", { id, name: item.name, type: item.type });
+  return item;
+}
+
 async function ensureLibraryThumbnail(itemId, rawTime = 0) {
   await ensureDir(THUMBS_ROOT);
   const item = await getLibraryItem(itemId);
@@ -1118,6 +1154,7 @@ module.exports = {
   LIBRARY_ROOT,
   applyLibraryAnalysis,
   createLibraryMarkup,
+  deleteLibraryItem,
   deleteLibraryMarkup,
   ensureAnalysisProxy,
   getLibraryAnalysis,

@@ -74,6 +74,28 @@
             </div>
             <div id="assetList" class="asset-list"></div>
           </section>
+          <section class="panel project-tags-panel">
+            <div class="panel-head">
+              <div class="panel-title">Project Tags</div>
+              <span id="projectTagCount" class="panel-chip">0 active</span>
+            </div>
+            <label class="compact-label">Caption profile
+              <select id="captionProfile">
+                <option value="general">General</option>
+                <option value="documentary">Documentary</option>
+                <option value="tutorial">Tutorial</option>
+                <option value="vlog">Vlog / Travel</option>
+                <option value="event">Event / Performance</option>
+              </select>
+            </label>
+            <label class="compact-label">Tagger instructions
+              <textarea id="captionInstructions" rows="2" placeholder="Optional instructions injected into scene-vlm prompts"></textarea>
+            </label>
+            <div class="tagset-toolbar">
+              <button id="rebuildTagset" type="button">Rebuild from sources</button>
+            </div>
+            <div id="projectTagList" class="project-tag-list"></div>
+          </section>
         </aside>
 
         <section class="center">
@@ -150,7 +172,7 @@
                 </select>
               </label>
               <label>Duration
-                <input id="targetDuration" type="number" min="5" max="3600" value="45">
+                <input id="targetDuration" type="number" min="-1" max="3600" value="-1" title="-1 = auto-fit to music (+ hook if prepended)">
               </label>
               <label>Aspect
                 <select id="aspect">

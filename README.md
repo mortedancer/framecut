@@ -135,6 +135,25 @@ Sidecar JSON captions can include semantic fields: `tags`, `concepts`, `mood`, `
 | `FRAMECUT_UPLOAD_LIMIT_GB` | Max upload size in GB |
 | `LOG_LEVEL` | `debug` for verbose logs |
 
+## Native media formats
+
+On ingest (upload or local import), FrameCut automatically transcodes library media:
+
+- **Video** → MP4 (H.264 + AAC), stored as `files/{hash}.mp4`
+- **Audio** → MP3 (LAME VBR), stored as `files/{hash}.mp3`
+- **Captions** → stored as-is (SRT, VTT, JSON, TXT)
+
+Default encode limits (see `server/lib/transcode.js`):
+
+| Constant | Default | Meaning |
+|----------|---------|---------|
+| `Q_MAX` | `23` | H.264 CRF ceiling (quality does not exceed this) |
+| `TARGET_MAX_WIDTH` | `1920` | Downscale width if source is larger |
+| `TARGET_MAX_HEIGHT` | `1080` | Downscale height if source is larger |
+| `TARGET_MAX_FPS` | `30` | Reduce frame rate if source is higher |
+
+Resolution and frame rate are capped independently — a 4K 60fps source becomes up to 1080p within the width/height box at 30fps. Original format metadata is preserved in `metadata.ingest`.
+
 ## Data layout
 
 - `data/library/` — hashed media files and annotations

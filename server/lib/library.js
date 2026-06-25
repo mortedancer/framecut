@@ -1,8 +1,16 @@
 const fsSync = require("fs");
 const fs = require("fs/promises");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { CANONICAL_SCENE_TAGS } = require("./markupers");
+const { probeMedia } = require("./media");
+const {
+  NATIVE_AUDIO_EXT,
+  NATIVE_VIDEO_EXT,
+  ingestMetadataExtras,
+  normalizeMediaToNative
+} = require("./transcode");
 const {
   createId,
   ensureDir,
@@ -108,52 +116,107 @@ async function getLibraryItemByHash(hash) {
 
 async function registerLibraryBuffer({ buffer, originalName, type }) {
   if (!Buffer.isBuffer(buffer)) throw Object.assign(new Error("Expected upload buffer."), { statusCode: 400 });
-  const hash = sha256Buffer(buffer);
-  const size = buffer.length;
-  const existing = await getLibraryItemByHash(hash);
-  if (existing) {
-    await touchLibraryItem(existing.id);
-    return { item: existing, existing: true };
+  const safeName = sanitizeFileName(originalName || "media");
+  const ext = path.extname(safeName) || ".bin";
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "framecut-ingest-"));
+  const tmpInput = path.join(tmpDir, `upload${ext}`);
+  try {
+    await fs.writeFile(tmpInput, buffer);
+    return await ingestLibraryMedia({
+      inputPath: tmpInput,
+      originalName: safeName,
+      type
+    });
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
-
-  const item = makeLibraryItem({ hash, size, originalName, type });
-  const absPath = libraryAbsPath(item);
-  await ensureDir(path.dirname(absPath));
-  await fs.writeFile(absPath, buffer, { flag: "wx" }).catch(async (error) => {
-    if (error.code !== "EEXIST") throw error;
-  });
-  await addLibraryItem(item);
-  return { item, existing: false };
 }
 
 async function registerLibraryFile({ file, originalName, type }) {
   const absSource = path.resolve(String(file || ""));
   const stat = await fs.stat(absSource).catch(() => null);
   if (!stat?.isFile()) throw Object.assign(new Error("Local path does not point to a file."), { statusCode: 400 });
-
-  const { hash, size } = await sha256File(absSource);
-  const existing = await getLibraryItemByHash(hash);
-  if (existing) {
-    await touchLibraryItem(existing.id);
-    return { item: existing, existing: true };
-  }
-
-  const item = makeLibraryItem({
-    hash,
-    size,
+  return ingestLibraryMedia({
+    inputPath: absSource,
     originalName: originalName || path.basename(absSource),
     type
   });
-  const absPath = libraryAbsPath(item);
-  await ensureDir(path.dirname(absPath));
-  await fs.copyFile(absSource, absPath);
-  await addLibraryItem(item);
-  return { item, existing: false };
+}
+
+async function ingestLibraryMedia({ inputPath, originalName, type }) {
+  const safeName = sanitizeFileName(originalName || path.basename(inputPath) || "media");
+
+  if (type === "caption") {
+    const { hash, size } = await sha256File(inputPath);
+    const existing = await getLibraryItemByHash(hash);
+    if (existing) {
+      await touchLibraryItem(existing.id);
+      return { item: existing, existing: true };
+    }
+    const item = makeLibraryItem({ hash, size, originalName: safeName, type });
+    const absPath = libraryAbsPath(item);
+    await ensureDir(path.dirname(absPath));
+    await fs.copyFile(inputPath, absPath);
+    await addLibraryItem(item);
+    return { item, existing: false };
+  }
+
+  if (!["video", "music"].includes(type)) {
+    throw Object.assign(new Error(`Unsupported library media type: ${type}`), { statusCode: 400 });
+  }
+
+  logger.info("transcoding library ingest", { name: safeName, type, inputPath });
+  const normalized = await normalizeMediaToNative(inputPath, type);
+  try {
+    const { hash, size } = await sha256File(normalized.outputPath);
+    const existing = await getLibraryItemByHash(hash);
+    if (existing) {
+      await touchLibraryItem(existing.id);
+      return { item: existing, existing: true };
+    }
+
+    const item = makeLibraryItem({ hash, size, originalName: safeName, type });
+    const absPath = libraryAbsPath(item);
+    await ensureDir(path.dirname(absPath));
+    await fs.copyFile(normalized.outputPath, absPath);
+
+    const storedMeta = await probeMedia(absPath);
+    item.metadata = {
+      ...storedMeta,
+      ingest: {
+        ...ingestMetadataExtras(normalized.sourceMeta),
+        originalName: safeName,
+        transcodedAt: nowIso()
+      }
+    };
+
+    await addLibraryItem(item);
+
+    logger.info("library ingest stored native media", {
+      id: item.id,
+      type,
+      hash: hash.slice(0, 16),
+      size,
+      width: storedMeta.width,
+      height: storedMeta.height,
+      fps: storedMeta.fps
+    });
+
+    return { item, existing: false };
+  } finally {
+    await normalized.cleanup();
+  }
+}
+
+function nativeExtensionForType(type, originalName = "media") {
+  if (type === "video") return NATIVE_VIDEO_EXT;
+  if (type === "music") return NATIVE_AUDIO_EXT;
+  return path.extname(sanitizeFileName(originalName)).toLowerCase() || "";
 }
 
 function makeLibraryItem({ hash, size, originalName, type }) {
   const safeName = sanitizeFileName(originalName || "media");
-  const ext = path.extname(safeName).toLowerCase();
+  const ext = nativeExtensionForType(type, safeName);
   const createdAt = nowIso();
   return {
     id: `lib_${hash.slice(0, 16)}`,
@@ -1069,6 +1132,7 @@ module.exports = {
   makeReusableAnalysis,
   publicLibraryItem,
   publicLibraryItemDetail,
+  ingestLibraryMedia,
   registerLibraryBuffer,
   registerLibraryFile,
   updateLibraryAnalysis,

@@ -16,6 +16,34 @@ function getLogger() {
   return _logger;
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(url, options, cfg = {}) {
+  const retries = Number(cfg.retries ?? process.env.FRAMECUT_VLM_FETCH_RETRIES ?? 3);
+  const baseDelayMs = Number(cfg.baseDelayMs ?? process.env.FRAMECUT_VLM_FETCH_RETRY_MS ?? 900);
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetch(url, options);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        const delay = baseDelayMs * Math.pow(2, attempt);
+        getLogger().warn("scene-vlm fetch retry", {
+          attempt: attempt + 1,
+          retries,
+          delayMs: delay,
+          error: err.message
+        });
+        await sleep(delay);
+      }
+    }
+  }
+  throw lastErr;
+}
+
 const DEFAULT_SCRIPT = path.resolve(__dirname, "..", "..", "tools", "scene-activity-tagger.py");
 
 function mergeActivities(activities, interval = 1.5) {
@@ -190,7 +218,7 @@ async function runLocalVLMTagger(absPath, duration, helpers, onProgress) {
         const url = `${apiBase.replace(/\/+$/, '')}/v1/chat/completions`;
         if (onProgress) onProgress({ type: 'vlm_query', time: f.time, index: fidx + 1, total: frameInfos.length, message: `Querying VLM for frame at ${f.time.toFixed(1)}s...` });
 
-        const resp = await fetch(url, {
+        const resp = await fetchWithRetry(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)

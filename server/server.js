@@ -87,6 +87,17 @@ const DEFAULT_LIBRARY_ANALYSIS_OPTIONS = Object.freeze({ sceneThreshold: 0.28, m
 const UPLOAD_LIMIT_BYTES = Math.max(256 * 1024 * 1024, Math.floor(Number(process.env.FRAMECUT_UPLOAD_LIMIT_GB || 3) * 1024 * 1024 * 1024));
 const libraryAnalysisQueue = new Map();
 
+function resolveLibraryCaptionContext(options = {}) {
+  const fakeProject = {
+    captioner: {
+      profile: options.captionProfile || options.profile || "general",
+      customInstructions: options.captionInstructions || options.instructions || ""
+    },
+    tagset: {}
+  };
+  return resolveCaptionContext(fakeProject, options);
+}
+
 async function main() {
   await initStore();
   await initLibrary();
@@ -1127,7 +1138,11 @@ async function analyzeLibraryItem(itemId, options = {}, onProgress = null) {
   let captions = analysis.captions || [];
   let captionReports = analysis.captionReports || [];
   if (!captions.length || options.force) {
-    const capRes = await runCaptioners({ id: item.id, name: item.name, originalName: item.originalName, duration, libraryPath: analysisLibraryPath }, null, { enabled: options.captioners, onProgress });
+    const capRes = await runCaptioners(
+      { id: item.id, name: item.name, originalName: item.originalName, duration, libraryPath: analysisLibraryPath },
+      null,
+      { enabled: options.captioners, onProgress, captionContext: resolveLibraryCaptionContext(options) }
+    );
     captions = capRes.cues;
     captionReports = capRes.reports;
   }

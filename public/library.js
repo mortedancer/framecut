@@ -315,9 +315,18 @@ async function uploadLibraryFiles(files) {
   await loadLibrary();
 }
 
+const importInflight = new Set();
+
 async function importLocalToLibrary() {
   const file = el.libraryLocalPath.value.trim();
   if (!file) return;
+  const inflightKey = `${el.libraryImportKind.value}:${file}`;
+  if (importInflight.has(inflightKey)) {
+    setStatus("Import already in progress for this file");
+    return;
+  }
+  importInflight.add(inflightKey);
+  el.libraryImportLocal?.setAttribute("disabled", "disabled");
   const placeholder = addIngestPlaceholder({
     name: file.split(/[\\/]/).pop() || file,
     type: el.libraryImportKind.value,
@@ -344,6 +353,9 @@ async function importLocalToLibrary() {
       message: error.message || "Local import failed"
     });
     setStatus(`Import failed: ${error.message}`);
+  } finally {
+    importInflight.delete(inflightKey);
+    el.libraryImportLocal?.removeAttribute("disabled");
   }
 }
 
@@ -454,6 +466,7 @@ function renderLibraryList() {
           <small class="analysis-state ${escapeAttr(analysis.state)}">${escapeHtml(analysis.label)}</small>
           <span class="asset-tags">${tags}</span>
           <span class="library-item-actions">
+            <span class="seg-link tag-link" data-tag-id="${escapeAttr(item.id)}">tagging</span>
             <span class="seg-link" data-seg-id="${escapeAttr(item.id)}">segmentation</span>
           </span>
         </span>
@@ -507,6 +520,10 @@ function renderLibraryList() {
   el.libraryList.querySelectorAll(".seg-link").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (btn.dataset.tagId) {
+        location.href = `tagging.html?id=${encodeURIComponent(btn.dataset.tagId)}`;
+        return;
+      }
       location.href = `segments.html?id=${encodeURIComponent(btn.dataset.segId)}`;
     });
   });
@@ -658,6 +675,19 @@ function renderDetail() {
     }
     segBtn.onclick = () => {
       location.href = `segments.html?id=${encodeURIComponent(item.id)}`;
+    };
+
+    let tagBtn = document.getElementById("libTaggingLabBtn");
+    if (!tagBtn) {
+      tagBtn = document.createElement("button");
+      tagBtn.id = "libTaggingLabBtn";
+      tagBtn.textContent = "Open Tagging Lab (descriptions, captions, tag editing)";
+      tagBtn.style.cssText = "margin-top:6px;width:100%;background:#1a2430;color:#9cf;border:1px solid #444;padding:5px;cursor:pointer;font-size:12px";
+      const ref = document.getElementById("libShowSegBtn") || document.getElementById("libAnalyzeBtn") || el.sourcePreview;
+      if (ref && ref.parentNode) ref.parentNode.appendChild(tagBtn);
+    }
+    tagBtn.onclick = () => {
+      location.href = `tagging.html?id=${encodeURIComponent(item.id)}`;
     };
   }
 }

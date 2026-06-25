@@ -894,6 +894,9 @@ async function init() {
   const item = await loadItem();
   if (!item) return;
 
+  const tagLink = document.getElementById("segTaggingLink");
+  if (tagLink) tagLink.href = `tagging.html?id=${encodeURIComponent(id)}`;
+
   renderHeader(item);
   setupMainPlayer(item);
 

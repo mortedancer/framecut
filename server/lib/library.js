@@ -44,6 +44,12 @@ const GENERIC_ACTIVITY_TAGS = new Set([
 // Serialize all writes to the shared library.json to prevent concurrent rename races (EPERM on Windows)
 let libraryWriteChain = Promise.resolve();
 
+// Prevent duplicate parallel transcodes of the same source path (e.g. double-click import)
+const ingestInflight = new Map();
+
+// Prevent concurrent ffmpeg writes to the same precut output path
+const precutInflight = new Map();
+
 async function initLibrary() {
   await ensureDir(FILES_ROOT);
   await ensureDir(SEGMENTS_ROOT);
@@ -144,6 +150,31 @@ async function registerLibraryFile({ file, originalName, type }) {
 }
 
 async function ingestLibraryMedia({ inputPath, originalName, type }) {
+  const resolvedPath = path.resolve(String(inputPath || ""));
+  const inflightKey = `${type}:${resolvedPath}`;
+  if (ingestInflight.has(inflightKey)) {
+    logger.info("transcoding library ingest deduped (in-flight)", {
+      name: originalName || path.basename(resolvedPath),
+      type,
+      inputPath: resolvedPath
+    });
+    return ingestInflight.get(inflightKey);
+  }
+
+  const job = ingestLibraryMediaInner({
+    inputPath: resolvedPath,
+    originalName,
+    type
+  });
+  ingestInflight.set(inflightKey, job);
+  try {
+    return await job;
+  } finally {
+    ingestInflight.delete(inflightKey);
+  }
+}
+
+async function ingestLibraryMediaInner({ inputPath, originalName, type }) {
   const safeName = sanitizeFileName(originalName || path.basename(inputPath) || "media");
 
   if (type === "caption") {
@@ -556,12 +587,20 @@ function publicLibraryItem(item) {
 }
 
 function publicLibraryItemDetail(item) {
+  const latest = latestLibraryAnalysis(item);
   return {
     ...publicLibraryItem(item),
     markups: (Array.isArray(item.markups) ? item.markups : []).map((markup) => normalizeMarkup(markup, item)),
     metadata: structuredCloneSafe(item.metadata || {}),
     analysisKeys: item.analysis ? Object.keys(item.analysis) : [],
     lastAnalysisKey: item.lastAnalysisKey || null,
+    latestAnalysis: latest ? {
+      analysisKey: item.lastAnalysisKey || latest.analysisKey || null,
+      analyzedAt: latest.analyzedAt || null,
+      captionCount: Array.isArray(latest.captions) ? latest.captions.length : 0,
+      captions: structuredCloneSafe(latest.captions || []),
+      segmentCount: Array.isArray(latest.segments) ? latest.segments.length : 0
+    } : null,
     precutSegments: item.precutSegments || {}
   };
 }
@@ -975,6 +1014,95 @@ async function removeIntervalFromAuto(id, tag, approxStart, approxEnd, tolerance
  * Records the relative path in the item's precutSegments so we can serve + avoid re-work.
  * "on demand" - only generated when first requested for a phase.
  */
+async function sourceHasAudio(item, absSource) {
+  if (item?.metadata && item.metadata.hasAudio != null) return Boolean(item.metadata.hasAudio);
+  try {
+    const meta = await probeMedia(absSource);
+    return Boolean(meta.hasAudio);
+  } catch {
+    return false;
+  }
+}
+
+function buildPrecutEncodeArgs({ absSource, absOut, start, duration, hasAudio }) {
+  const args = [
+    "-ss", start.toFixed(3),
+    "-i", absSource,
+    "-t", duration.toFixed(3),
+    "-c:v", "libx264",
+    "-preset", "ultrafast",
+    "-crf", "23"
+  ];
+  if (hasAudio) {
+    args.push("-c:a", "aac", "-b:a", "96k");
+  } else {
+    args.push("-an");
+  }
+  args.push("-movflags", "+faststart", "-avoid_negative_ts", "1", "-y", absOut);
+  return args;
+}
+
+function buildPrecutCopyArgs({ absSource, absOut, start, duration, hasAudio }) {
+  const args = [
+    "-ss", start.toFixed(3),
+    "-i", absSource,
+    "-t", duration.toFixed(3)
+  ];
+  if (hasAudio) {
+    args.push("-c", "copy");
+  } else {
+    args.push("-c:v", "copy", "-an");
+  }
+  args.push("-avoid_negative_ts", "1", "-y", absOut);
+  return args;
+}
+
+async function generatePrecutSegment({ item, itemId, absSource, absOut, relPath, rawTag, start, end, hasAudio }) {
+  const dur = end - start;
+  logger.info("precut generating", { itemId, item: item.name, tag: rawTag, start, end, relPath, hasAudio });
+
+  const encodeArgs = buildPrecutEncodeArgs({
+    absSource,
+    absOut,
+    start,
+    duration: dur,
+    hasAudio
+  });
+
+  try {
+    await runCommand("ffmpeg", encodeArgs, { timeoutMs: 180000, maxBuffer: 32 * 1024 * 1024 });
+    logger.info("precut generated", { relPath, itemId });
+    return;
+  } catch (err) {
+    logger.warn("precut re-encode failed, trying stream copy fallback", {
+      err: err.message,
+      itemId,
+      relPath,
+      hasAudio
+    });
+  }
+
+  const copyArgs = buildPrecutCopyArgs({
+    absSource,
+    absOut,
+    start,
+    duration: dur,
+    hasAudio
+  });
+
+  try {
+    await runCommand("ffmpeg", copyArgs, { timeoutMs: 120000 });
+    logger.info("precut generated (copy fallback)", { relPath, itemId });
+    return;
+  } catch (copyErr) {
+    await fs.unlink(absOut).catch(() => {});
+    throw Object.assign(
+      new Error(`Precut generation failed after encode and copy fallbacks: ${copyErr.message}`),
+      { statusCode: 500, cause: copyErr }
+    );
+  }
+}
+
 async function ensurePrecutSegment(itemId, rawTag, start, end) {
   await ensureDir(SEGMENTS_ROOT);
 
@@ -986,49 +1114,39 @@ async function ensurePrecutSegment(itemId, rawTag, start, end) {
   const { relPath, absPath: absOut } = paths;
   const s = paths.start;
   const e = paths.end;
-  const dur = e - s;
 
-  // fast existence check
-  const already = await fs.stat(absOut).then(st => st.isFile() && st.size > 4096).catch(() => false);
+  const already = await fs.stat(absOut).then((st) => st.isFile() && st.size > 4096).catch(() => false);
   if (already) {
     await recordPrecut(itemId, rawTag, s, e, relPath);
     return { relPath, absPath: absOut, existed: true };
   }
 
-  logger.info('precut generating', { itemId, item: item.name, tag: rawTag, start: s, end: e, relPath });
+  if (precutInflight.has(absOut)) {
+    await precutInflight.get(absOut).catch(() => {});
+    const afterWait = await fs.stat(absOut).then((st) => st.isFile() && st.size > 4096).catch(() => false);
+    if (afterWait) {
+      await recordPrecut(itemId, rawTag, s, e, relPath);
+      return { relPath, absPath: absOut, existed: true };
+    }
+  }
 
-  // Fast on-demand encode (ultrafast for UI responsiveness, good enough quality for preview/seg view)
-  const args = [
-    "-ss", s.toFixed(3),
-    "-i", absSource,
-    "-t", dur.toFixed(3),
-    "-c:v", "libx264",
-    "-preset", "ultrafast",
-    "-crf", "23",
-    "-c:a", "aac",
-    "-b:a", "96k",
-    "-movflags", "+faststart",
-    "-avoid_negative_ts", "1",
-    "-y",
-    absOut
-  ];
-
+  const hasAudio = await sourceHasAudio(item, absSource);
+  const job = generatePrecutSegment({
+    item,
+    itemId,
+    absSource,
+    absOut,
+    relPath,
+    rawTag,
+    start: s,
+    end: e,
+    hasAudio
+  });
+  precutInflight.set(absOut, job);
   try {
-    await runCommand("ffmpeg", args, { timeoutMs: 180000, maxBuffer: 32 * 1024 * 1024 });
-    logger.info('precut generated', { relPath, itemId });
-  } catch (err) {
-    logger.warn('precut re-encode failed, trying stream copy fallback', { err: err.message, itemId, relPath });
-    const copyArgs = [
-      "-ss", s.toFixed(3),
-      "-i", absSource,
-      "-t", dur.toFixed(3),
-      "-c", "copy",
-      "-avoid_negative_ts", "1",
-      "-y",
-      absOut
-    ];
-    await runCommand("ffmpeg", copyArgs, { timeoutMs: 120000 });
-    logger.info('precut generated (copy fallback)', { relPath, itemId });
+    await job;
+  } finally {
+    precutInflight.delete(absOut);
   }
 
   await recordPrecut(itemId, rawTag, s, e, relPath);

@@ -59,7 +59,7 @@ function collectVideoTags(asset, libraryItem = null) {
  * Build project tagset: normalized union across videos, ranked by frequency × coverage,
  * trimmed to MAX_PROJECT_TAGS, with protected tags pinned and disabled state preserved.
  */
-function buildProjectTagset(project, libraryLookup = async () => null, options = {}) {
+async function buildProjectTagset(project, libraryLookup = async () => null, options = {}) {
   const videos = (project.assets || []).filter((a) => a.type === "video");
   const totalVideos = videos.length;
   const tagTotals = new Map();

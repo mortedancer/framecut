@@ -2,7 +2,7 @@
 
 FrameCut is a local-first video montage editor for researchers, educators, and content creators. It helps you build beat-synced compilations from a reusable media library, with semantic scene tagging and captioning powered by FFmpeg and optional local vision-language models.
 
-All processing runs on your machine. No cloud uploads, no npm install, no database.
+All processing runs on your machine. No cloud uploads, no database.
 
 ## Features
 
@@ -21,7 +21,7 @@ All processing runs on your machine. No cloud uploads, no npm install, no databa
 ## Quick start
 
 ```powershell
-cd F:\GitHub\framecut
+cd .\framecut
 node server\server.js
 ```
 

@@ -1,0 +1,25 @@
+services:
+  framecut:
+    build: .
+    image: framecut:latest
+    container_name: framecut
+    ports:
+      - "5178:5178"
+    volumes:
+      # Library, projects, renders, and logs persist on the host
+      - ./data:/app/data
+    environment:
+      PORT: "5178"
+      # Optional: raise upload limit (default ~3 GB)
+      # FRAMECUT_UPLOAD_LIMIT_GB: "5"
+      #
+      # Optional VLM (scene tagging). From inside the container, "localhost"
+      # is the container itself — use host.docker.internal (Docker Desktop /
+      # Linux with extra_hosts below) or a host LAN IP / sibling service name.
+      # FRAMECUT_VLM_BACKEND: ollama
+      # FRAMECUT_VLM_MODEL: qwen2-vl:7b
+      # FRAMECUT_OLLAMA_URL: http://host.docker.internal:11434
+      # FRAMECUT_LMSTUDIO_URL: http://host.docker.internal:1234
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+    restart: unless-stopped

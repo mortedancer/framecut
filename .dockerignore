@@ -1,0 +1,29 @@
+# Runtime / local state (mounted as volume at run time)
+data/
+logs/
+*.log
+
+# Dependencies & VCS
+node_modules/
+.git/
+.gitignore
+
+# Secrets / local env
+.env
+.env.*
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docs & misc (not needed at runtime)
+*.md
+docs/
+LICENSE
+Start-FrameCut.bat
+docker-compose.yml
+.dockerignore
+Dockerfile

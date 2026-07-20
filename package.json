@@ -1,11 +1,21 @@
 {
   "name": "framecut",
   "version": "1.0.0",
-  "description": "Local video montage editor with semantic scene tagging, beat-synced drafts, and FFmpeg rendering.",
+  "description": "Local-first video montage editor with semantic scene tagging, beat-synced drafts, and FFmpeg rendering.",
   "type": "commonjs",
   "scripts": {
-    "start": "node server/server.js"
+    "start": "node server/server.js",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mortedancer/framecut.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mortedancer/framecut/issues"
+  },
+  "homepage": "https://github.com/mortedancer/framecut#readme",
   "engines": {
     "node": ">=20"
   },

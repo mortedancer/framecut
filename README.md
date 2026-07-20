@@ -1,37 +1,110 @@
 # FrameCut
 
-FrameCut is a local-first video montage editor for researchers, educators, and content creators. It helps you build beat-synced compilations from a reusable media library, with semantic scene tagging and captioning powered by FFmpeg and optional local vision-language models.
+**Local-first video montage editor** — build beat-synced compilations from a reusable media library, with semantic scene tagging and optional local vision-language models. All processing runs on your machine. No cloud uploads, no database.
 
-All processing runs on your machine. No cloud uploads, no database.
+![FrameCut main workflow](docs/screenshots/workflow.gif)
+
+![FrameCut Studio](docs/screenshots/01-studio.png)
 
 ## Features
 
-- **Media library** — import, deduplicate, and annotate source videos, music, and captions.
-- **Scene analysis** — FFmpeg scene detection, beat grid alignment, and multi-track timeline editing.
-- **Semantic tagging** — auto-detect content themes from filenames, JSON sidecars, or a local VLM (`scene-vlm`).
-- **Auto-compile** — generate editable drafts from presets (balanced, rapid, narrative, highlight, theme-driven).
-- **Export** — render MP4 with optional burned captions, effects, and background music.
-
-## Requirements
-
-- Node.js 20+
-- `ffmpeg` and `ffprobe` on PATH
-- Optional: Ollama or LM Studio with a vision model (e.g. `qwen2-vl:7b`) for automatic scene tagging
+- **Media library** — import, deduplicate, and annotate source videos, music, and captions
+- **Scene analysis** — FFmpeg scene detection, beat grid alignment, multi-track timeline editing
+- **Semantic tagging** — filename / JSON sidecars or a local VLM (`scene-vlm` via Ollama / LM Studio)
+- **Auto-compile** — editable drafts from presets (balanced, rapid, narrative, highlight, theme-driven)
+- **Export** — render MP4 with optional burned captions, effects, and background music
 
 ## Quick start
 
+### Windows (recommended)
+
+1. Install **Node.js 20+** and **FFmpeg**:
+
 ```powershell
-cd .\framecut
-node server\server.js
+winget install OpenJS.NodeJS.LTS
+winget install Gyan.FFmpeg
+```
+
+2. Reopen the terminal, then bootstrap and run:
+
+```powershell
+cd path\to\framecut
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install\Install-FrameCut.ps1
+# double-click Start-FrameCut.bat   — or:
+.\install\Start-FrameCut.ps1
 ```
 
 Open [http://localhost:5178](http://localhost:5178)
 
-On Windows, double-click `Start-FrameCut.bat`.
+Full Windows guide: [install/README.md](install/README.md)
+
+### Docker
+
+No host Node/FFmpeg required:
+
+```bash
+docker compose up -d --build
+```
+
+Open [http://localhost:5178](http://localhost:5178) · stop with `docker compose down`
+
+Details: [docs/DOCKER.md](docs/DOCKER.md)
+
+### Manual (any OS)
+
+```bash
+# Needs Node.js 20+ and ffmpeg/ffprobe on PATH
+node server/server.js
+# or: npm start
+```
+
+## Main workflow (8 steps)
+
+1. Open **Studio** at http://localhost:5178  
+2. Create and name a **project**  
+3. **Add videos** (and optional music) to Library & project  
+4. Open **Library** → analyze / annotate sources → back to Studio  
+5. Pick a **preset** → **Build Draft**  
+6. **Preview** and tweak the timeline  
+7. **Export MP4**  
+8. Find output under `data/projects/<id>/output/`
+
+Step-by-step guide: [docs/HOWTO.md](docs/HOWTO.md)
+
+### Screenshots
+
+| Studio | Library |
+|--------|---------|
+| ![Studio](docs/screenshots/01-studio.png) | ![Library](docs/screenshots/02-library.png) |
+
+![Workflow steps](docs/screenshots/workflow-steps.png)
+
+More panels: [docs/screenshots/](docs/screenshots/)
+
+## Requirements
+
+| Runtime | Need |
+|---------|------|
+| Native | Node.js 20+, `ffmpeg` + `ffprobe` on PATH |
+| Docker | Docker + Compose only (ffmpeg is in the image) |
+| Optional | Ollama or LM Studio + vision model (e.g. `qwen2-vl:7b`) for auto scene tags |
+
+VLM is **optional**. Import → FFmpeg analyze → Build → Export works without any AI backend.
+
+## Docs
+
+| Doc | Topic |
+|-----|--------|
+| [docs/HOWTO.md](docs/HOWTO.md) | Everyday Studio / Library path, no-AI path, troubleshooting |
+| [docs/DOCKER.md](docs/DOCKER.md) | Build, run, volumes, VLM from a container |
+| [install/README.md](install/README.md) | Windows installer, shortcuts, daily start |
+| [docs/screenshots/](docs/screenshots/) | UI captures and workflow GIF |
+
+---
 
 ## Scene VLM captioner
 
-The `scene-vlm` captioner samples video frames and sends them to a local vision model. Output is downscaled to a controlled vocabulary of scene types (interview, tutorial, landscape, sports action, etc.) and merged into per-tag timelines.
+The `scene-vlm` captioner samples video frames and sends them to a local vision model. Output is downscaled to a controlled vocabulary of scene types and merged into per-tag timelines.
 
 ### Setup (Ollama or LM Studio)
 
@@ -162,4 +235,4 @@ Resolution and frame rate are capped independently — a 4K 60fps source becomes
 
 ## License
 
-MIT — suitable for academic and professional use.
+[MIT](LICENSE) — suitable for academic and professional use.
